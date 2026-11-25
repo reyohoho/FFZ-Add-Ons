@@ -13,14 +13,16 @@ function section(card, title) {
   return block;
 }
 
-function resource(label, value, max, color) {
+function resource(label, value, max, color, min = 0) {
   const row = node('div', 'lqm-meter');
+  if (color === 'growth') row.classList.add('lqm-growth');
   const caption = node('div', 'lqm-pair');
-  caption.append(node('b', '', label), node('span', '', `${value ?? '—'} / ${max ?? '—'}`));
+  const amount = color === 'growth' && !(max > 0) ? value : `${value ?? '—'} / ${max ?? '—'}`;
+  caption.append(node('b', '', label), node('span', '', amount));
   row.append(caption);
-  if (Number.isFinite(value) && Number.isFinite(max) && max > 0) {
+  if (Number.isFinite(value) && Number.isFinite(max) && Number.isFinite(min) && max > min) {
     const bar = node('meter', 'lqm-' + color);
-    bar.min = 0;
+    bar.min = min;
     bar.max = max;
     bar.value = value;
     bar.setAttribute('aria-label', label);
@@ -86,6 +88,9 @@ export function renderLasqamonCard(p, art, stale = false) {
   card.append(node('div', 'lqm-status', status));
   const meters = node('div', 'lqm-meters');
   meters.append(resource('HP', p.hp, p.maxHP, 'hp'), resource('MP', p.mp, p.maxMP, 'mp'));
+  if (Number.isFinite(p.points)) {
+    meters.append(resource('Очки взросления', p.points, p.next, 'growth', p.base ?? null));
+  }
   card.append(meters);
 
   const stats = Object.entries(p.stats ?? {});
