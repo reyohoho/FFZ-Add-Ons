@@ -15,7 +15,7 @@ function section(card, title) {
 
 function resource(label, value, max, color, min = 0) {
   const row = node('div', 'lqm-meter');
-  if (color === 'growth') row.classList.add('lqm-growth');
+  if (color === 'growth' || color === 'fatigue') row.classList.add('lqm-wide-meter');
   const caption = node('div', 'lqm-pair');
   const amount = color === 'growth' && !(max > 0) ? value : `${value ?? '—'} / ${max ?? '—'}`;
   caption.append(node('b', '', label), node('span', '', amount));
@@ -62,6 +62,25 @@ function timers(p, now) {
   return [...entries].sort(([a], [b]) => a - b);
 }
 
+function activityStates(p) {
+  const states = new Map();
+  const shift = p.shift?.state?.trim();
+  if (shift) states.set(shift, ['Следующая смена']);
+  const training = new Map();
+  for (const {label, state} of p.training ?? []) {
+    const reason = state?.trim();
+    if (!reason || !label) continue;
+    if (!training.has(reason)) training.set(reason, []);
+    training.get(reason).push(label);
+  }
+  for (const [reason, skills] of training) {
+    const label = skills.length > 1 && skills.length === p.training.length ? 'Тренировки' : skills.join(', ');
+    if (!states.has(reason)) states.set(reason, []);
+    states.get(reason).push(label);
+  }
+  return states;
+}
+
 export function renderLasqamonCard(p, art, stale = false) {
   const card = node('div', 'lqm-card');
   const head = node('header', 'lqm-head');
@@ -91,6 +110,7 @@ export function renderLasqamonCard(p, art, stale = false) {
   if (Number.isFinite(p.points)) {
     meters.append(resource('Очки взросления', p.points, p.next, 'growth', p.base ?? null));
   }
+  if (Number.isFinite(p.fatigue)) meters.append(resource('Усталость', p.fatigue, 100, 'fatigue'));
   card.append(meters);
 
   const stats = Object.entries(p.stats ?? {});
@@ -116,6 +136,16 @@ export function renderLasqamonCard(p, art, stale = false) {
       grid.append(pair);
     }
     if (grid.childElementCount) duels.append(grid);
+  }
+
+  const states = activityStates(p);
+  if (states.size) {
+    const block = section(card, 'Смена и тренировки');
+    for (const [reason, labels] of states) {
+      const row = node('div', 'lqm-reason');
+      row.append(node('b', '', labels.join(' · ')), node('p', '', reason));
+      block.append(row);
+    }
   }
 
   const now = Date.now();
