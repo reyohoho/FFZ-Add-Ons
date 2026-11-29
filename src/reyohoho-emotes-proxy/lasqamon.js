@@ -23,9 +23,9 @@ export default class LasqamonBadges {
 		document.head.append(style);
 		const handler = (target, tip) => {
 			const ds = this.addon.badges.getBadgeData(target);
-			const login = ds.data?.find(entry => entry.id === BADGE)?.badge?.login;
+			const platformId = ds.data?.find(entry => entry.id === BADGE)?.badge?.platformId;
 			tip.add_class = 'lqm-ffz-tip';
-			return this.tooltip(login, tip);
+			return this.tooltip(platformId, tip);
 		};
 		handler.onShow = (target, tip) => {
 			this.openTip?.hide();
@@ -75,8 +75,8 @@ export default class LasqamonBadges {
 			this.openTip?.hide();
 			this.session.abort();
 			clearTimeout(this.timer);
-			for (const login of this.profiles.keys())
-				this.room.getUser(null, login, true)?.removeBadge(PROVIDER, BADGE);
+			for (const platformId of this.profiles.keys())
+				this.room.getUser(platformId.slice('twitch:'.length), null, true)?.removeBadge(PROVIDER, BADGE);
 			this.room = null;
 			this.profiles.clear();
 			this.pending.clear();
@@ -92,8 +92,8 @@ export default class LasqamonBadges {
 			css: 'background-size:contain;background-position:center;',
 			tooltip_type: BADGE,
 			click_handler: (_id, _login, _roomId, _roomLogin, data) => {
-				const login = data.find(entry => entry.id === BADGE)?.badge?.login;
-				const profile = this.profiles.get(login);
+				const platformId = data.find(entry => entry.id === BADGE)?.badge?.platformId;
+				const profile = this.profiles.get(platformId);
 				return profile && SITE + '/#r/' + encodeURIComponent(profile.id);
 			}
 		});
@@ -114,19 +114,22 @@ export default class LasqamonBadges {
 			const next = new Map();
 			let changed = false;
 			for (const profile of users) {
-				const login = profile?.login?.trim().toLowerCase();
-				if (!login || !profile.id) continue;
-				next.set(login, profile);
-				const old = this.profiles.get(login);
-				if (old?.id === profile.id && old.artUrl === profile.artUrl && old.name === profile.name) continue;
-				this.room.getUser(null, login).addBadge(PROVIDER, BADGE, {
-					login, image: profile.artUrl || this.fallbackArt(), title: profile.name || 'Ласкамон'
+				const platformId = profile?.platform_id;
+				if (!/^twitch:[1-9]\d*$/.test(platformId) || !profile.id) continue;
+				next.set(platformId, profile);
+				const old = this.profiles.get(platformId);
+				if (old?.id === profile.id && old.artUrl === profile.artUrl && old.name === profile.name && old.login === profile.login) continue;
+				const login = /^[a-z0-9_]{1,25}$/.test(profile.login ?? '') ? profile.login : null;
+				const user = this.room.getUser(platformId.slice('twitch:'.length), login);
+				if (login && user.login !== login) user.login = login;
+				user.addBadge(PROVIDER, BADGE, {
+					platformId, image: profile.artUrl || this.fallbackArt(), title: profile.name || 'Ласкамон'
 				});
 				changed = true;
 			}
-			for (const login of this.profiles.keys()) {
-				if (next.has(login)) continue;
-				this.room.getUser(null, login, true)?.removeBadge(PROVIDER, BADGE);
+			for (const platformId of this.profiles.keys()) {
+				if (next.has(platformId)) continue;
+				this.room.getUser(platformId.slice('twitch:'.length), null, true)?.removeBadge(PROVIDER, BADGE);
 				changed = true;
 			}
 			this.profiles = next;
@@ -138,17 +141,17 @@ export default class LasqamonBadges {
 		}
 	}
 
-	tooltip(login, tip) {
-		const profile = this.profiles.get(login);
+	tooltip(platformId, tip) {
+		const profile = this.profiles.get(platformId);
 		if (!profile) return null;
 		const showArt = this.addon.chat.context.get('tooltip.badge-images');
 		const art = showArt ? profile.artUrl || this.fallbackArt() : null;
 		const host = document.createElement('div');
 		host.append(renderLasqamonCard(profile, art));
 		const signal = this.session.signal;
-		this.fetchDetails(login, signal).then(data => {
-			if (signal.aborted || !host.isConnected || this.profiles.get(login)?.id !== profile.id) return;
-			const same = data?.resident?.id === profile.id;
+		this.fetchDetails(platformId, signal).then(data => {
+			if (signal.aborted || !host.isConnected || this.profiles.get(platformId)?.id !== profile.id) return;
+			const same = data?.resident?.platform_id === platformId && data.resident.id === profile.id;
 			const offset = host.firstElementChild.scrollTop;
 			const card = renderLasqamonCard(same ? data.resident : profile, art, !same || data.stale);
 			host.replaceChildren(card);
@@ -158,16 +161,16 @@ export default class LasqamonBadges {
 		return host;
 	}
 
-	fetchDetails(login, signal) {
-		let request = this.pending.get(login);
+	fetchDetails(platformId, signal) {
+		let request = this.pending.get(platformId);
 		if (!request) {
-			request = fetch(this.addon._proxyBase + '/api/lasqamon/' + encodeURIComponent(login), {
+			request = fetch(this.addon._proxyBase + '/api/lasqamon/' + encodeURIComponent(platformId), {
 				signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])
 			})
 				.then(response => response.status === 200 ? response.json() : null)
 				.catch(() => null)
-				.finally(() => { if (this.pending.get(login) === request) this.pending.delete(login); });
-			this.pending.set(login, request);
+				.finally(() => { if (this.pending.get(platformId) === request) this.pending.delete(platformId); });
+			this.pending.set(platformId, request);
 		}
 		return request;
 	}
