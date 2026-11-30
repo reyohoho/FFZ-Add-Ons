@@ -2,6 +2,7 @@ import Ambilight from './ambilight.js';
 import ChannelTweaks from './channel-tweaks.js';
 import ChatResize from './chat-resize.js';
 import LiveCatchup from './live-catchup.js';
+import NasralChannels from './nasral-channels.js';
 import VodChatSync from './vod-chat-sync.js';
 import VodRealTime from './vod-real-time.js';
 import VolumeWheel from './volume-wheel.js';
@@ -50,7 +51,9 @@ const SETTINGS = [
 	{key: 'hide.bits-offer', default: false, title: 'Hide the "Bits" discount offer button'},
 
 	{key: 'sidebar.sort-by-viewers', default: false, section: 'Sidebar', title: 'Sort followed channels by viewers',
-		description: 'Switch the followed channels list to the "Viewers (High to Low)" sort.'}
+		description: 'Switch the followed channels list to the "Viewers (High to Low)" sort.'},
+	{key: 'sidebar.nasral-2026', default: true, title: 'NASRAL 2026',
+		description: 'Show NASRAL 2026 participants in the sidebar. Enable this setting to restore the hidden list.'}
 ];
 
 function numberProcessor(min, max, fallback) {
@@ -71,6 +74,7 @@ class ReyohohoTweaks extends Addon {
 		this.inject('site.elemental');
 		this.inject('site.apollo');
 		this.inject('site.player');
+		this.inject('site.router');
 
 		this.active = false;
 		this.update = this.update.bind(this);
@@ -100,6 +104,7 @@ class ReyohohoTweaks extends Addon {
 		this.chatResize = new ChatResize(this);
 		this.channelTweaks = new ChannelTweaks(this);
 		this.volumeWheel = new VolumeWheel(this);
+		this.nasralChannels = new NasralChannels(this);
 	}
 
 	onEnable() {
@@ -143,6 +148,7 @@ class ReyohohoTweaks extends Addon {
 		this.chatResize.update();
 		this.channelTweaks.update();
 		this.volumeWheel.update();
+		this.nasralChannels.update();
 	}
 
 	get(key) {

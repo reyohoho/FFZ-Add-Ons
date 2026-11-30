@@ -245,3 +245,36 @@ html:has(.channel-root__scroll-area--theatre-mode)
 	opacity: 1;
 	pointer-events: auto;
 }
+
+/* NASRAL uses the same dimensions and theme tokens as Twitch's sidebar cards. */
+#rte-nasral-channels-sidebar { padding-bottom: 10px; }
+#rte-nasral-channels-sidebar [hidden] { display: none !important; }
+.rte-nasral-header { display: flex; align-items: center; gap: 4px; padding: 5px 10px; }
+.rte-nasral-header > a { color: var(--color-text-alt); font-size: 13px; font-weight: 600; }
+.rte-nasral-header button, .rte-nasral-more {
+  background: transparent; border: 0; padding: 4px; color: var(--color-text-link); font: inherit; cursor: pointer;
+}
+.rte-nasral-header button { margin-left: auto; }
+.rte-nasral-header button:hover, .rte-nasral-more:hover { text-decoration: underline; }
+.rte-nasral-more { padding: 4px 10px; }
+.rte-nasral-card { display: flex; align-items: center; gap: 10px; padding: 5px 10px; color: var(--color-text-base); }
+.rte-nasral-card:hover { background: var(--color-background-interactable-hover); text-decoration: none; color: var(--color-text-base); }
+.rte-nasral-avatar { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 50%; overflow: hidden; background: var(--color-background-alt-2); }
+.rte-nasral-avatar img { width: 30px; height: 30px; object-fit: cover; }
+.rte-nasral-offline { filter: grayscale(1); opacity: 0.6; }
+.rte-nasral-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.rte-nasral-info > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rte-nasral-info > strong { font-size: 14px; }
+.rte-nasral-info > span, .rte-nasral-viewers { color: var(--color-text-alt); font-size: 13px; }
+.rte-nasral-viewers { display: flex; align-items: center; gap: 5px; }
+.rte-nasral-viewers::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--color-fill-live, #eb0400); }
+.side-nav--collapsed .rte-nasral-info, .side-nav--collapsed .rte-nasral-viewers,
+.side-nav--collapsed .rte-nasral-header > a, .side-nav--collapsed .rte-nasral-more { display: none; }
+
+.rte-nasral-multistream {
+  display: block;
+  padding: 0 10px 5px;
+  color: var(--color-text-link, #bf94ff);
+  font-size: 12px;
+}
+.side-nav--collapsed .rte-nasral-multistream { display: none; }

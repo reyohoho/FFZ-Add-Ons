@@ -1,0 +1,198 @@
+import gql from 'graphql-tag';
+import {fetchKickInfo, parseParticipants, sortParticipants} from './nasral-data.js';
+
+const API_URL = 'https://api.eventlab.dev/api/nassal/streams';
+const SETTING = 'sidebar.nasral-2026';
+const QUERY = gql`
+	query RTENasralChannels($logins: [String!]) {
+		users(logins: $logins) {
+			login displayName profileImageURL(width: 70)
+			stream { title viewersCount game { displayName } }
+		}
+	}
+`;
+
+export default class NasralChannels {
+	constructor(addon) {
+		this.addon = addon;
+		this.section = null;
+		this.timer = null;
+		this.request = null;
+		this.expanded = false;
+		this.placeSection = this.placeSection.bind(this);
+		this.observer = new MutationObserver(this.placeSection);
+		this.Sidebar = addon.elemental.define('rte-nasral-sidebar', '#side-nav', null, null, 0);
+	}
+
+	update() {
+		if (!this.addon.isOn(SETTING)) {
+			clearInterval(this.timer);
+			this.timer = null;
+			this.request?.abort();
+			this.request = null;
+			this.Sidebar.off('mount', this.observeSidebar, this);
+			this.observer.disconnect();
+			this.section?.remove();
+			this.section = null;
+			return;
+		}
+		if (this.timer != null) return;
+		this.Sidebar.on('mount', this.observeSidebar, this);
+		this.Sidebar.each(sidebar => this.observeSidebar(sidebar));
+		this.refresh();
+		this.timer = setInterval(() => this.refresh(), 60000);
+	}
+
+	observeSidebar(sidebar) {
+		this.observer.disconnect();
+		this.observer.observe(sidebar, {childList: true, subtree: true});
+		this.placeSection();
+	}
+
+	placeSection() {
+		if (!this.section || !this.addon.isOn(SETTING)) return;
+		const sideNav = document.getElementById('side-nav');
+		const anchor = sideNav?.querySelector('.followed-side-nav-header')?.closest('.side-nav-section') ||
+			sideNav?.querySelector('.side-nav-section');
+		if (anchor?.parentElement && (this.section.parentElement !== anchor.parentElement || this.section.nextElementSibling !== anchor))
+			anchor.parentElement.insertBefore(this.section, anchor);
+	}
+
+	createSection() {
+		const section = document.createElement('section');
+		section.id = 'rte-nasral-channels-sidebar';
+		section.setAttribute('aria-label', 'NASRAL 2026');
+		const header = document.createElement('div');
+		header.className = 'rte-nasral-header';
+		const title = document.createElement('a');
+		title.textContent = 'NASRAL 2026';
+		title.href = 'https://nasral.pro/';
+		title.target = '_blank';
+		title.rel = 'noopener noreferrer';
+		const hide = document.createElement('button');
+		hide.type = 'button';
+		hide.textContent = this.addon.t('nasral.hide', 'Hide');
+		hide.title = this.addon.t('nasral.hide-tooltip', 'Restore the list in Settings → Add-Ons → ReYohoho Tweaks → Sidebar.');
+		hide.addEventListener('click', () => this.addon.setValue(`addon.reyohoho-tweaks.${SETTING}`, false));
+		header.append(title, hide);
+		const multistream = document.createElement('a');
+		multistream.className = 'rte-nasral-multistream';
+		multistream.href = 'https://eventlab.dev/nasral';
+		multistream.target = '_blank';
+		multistream.rel = 'noopener noreferrer';
+		multistream.textContent = this.addon.t('nasral.multistream', 'Multistream');
+		const list = document.createElement('div');
+		list.className = 'rte-nasral-list';
+		const more = document.createElement('button');
+		more.type = 'button';
+		more.className = 'rte-nasral-more';
+		more.addEventListener('click', () => {
+			this.expanded = !this.expanded;
+			this.applyExpanded();
+		});
+		section.append(header, multistream, list, more);
+		return section;
+	}
+
+	applyExpanded() {
+		const cards = this.section.querySelectorAll('.rte-nasral-card');
+		cards.forEach((card, index) => { card.hidden = !this.expanded && index >= 5; });
+		const more = this.section.lastElementChild;
+		more.hidden = cards.length <= 5;
+		more.setAttribute('aria-expanded', String(this.expanded));
+		more.textContent = this.expanded ? this.addon.t('nasral.less', 'Show less') : this.addon.t('nasral.more', 'Show more');
+	}
+
+	createCard(participant, status) {
+		const stream = status.stream;
+		const link = document.createElement('a');
+		link.className = 'rte-nasral-card side-nav-card';
+		link.href = participant.url || `/${participant.login}`;
+		const name = status.displayName || participant.displayName;
+		link.title = [name, participant.platform, stream?.title].filter(Boolean).join(' · ');
+		if (participant.url) {
+			link.target = '_blank';
+			link.rel = 'noopener noreferrer';
+		} else {
+			link.addEventListener('click', event => {
+				if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+				try {
+					this.addon.router.push(`/${participant.login}`);
+					event.preventDefault();
+				} catch (_) {
+					// Keep normal link navigation if Twitch's router is not mounted yet.
+				}
+			});
+		}
+		const avatar = document.createElement('span');
+		avatar.className = 'rte-nasral-avatar';
+		avatar.textContent = name.slice(0, 1).toUpperCase();
+		if (status.profileImageURL) {
+			const img = document.createElement('img');
+			img.src = status.profileImageURL;
+			img.alt = '';
+			img.onerror = () => avatar.replaceChildren(name.slice(0, 1).toUpperCase());
+			avatar.replaceChildren(img);
+		}
+		avatar.classList.toggle('rte-nasral-offline', !stream);
+		const info = document.createElement('span');
+		info.className = 'rte-nasral-info';
+		const label = document.createElement('strong');
+		label.textContent = name;
+		const subtitle = document.createElement('span');
+		subtitle.textContent = stream ? stream.game?.displayName || participant.platform : this.addon.t('nasral.offline', 'Offline');
+		info.append(label, subtitle);
+		link.append(avatar, info);
+		if (stream) {
+			const viewers = document.createElement('span');
+			viewers.className = 'rte-nasral-viewers';
+			viewers.textContent = new Intl.NumberFormat(this.addon.i18n.locale || undefined, {notation: 'compact', maximumFractionDigits: 1}).format(stream.viewersCount || 0);
+			link.append(viewers);
+		}
+		return link;
+	}
+
+	async refresh() {
+		if (!this.addon.isOn(SETTING) || this.request) return;
+		const controller = new AbortController();
+		this.request = controller;
+		const timeout = setTimeout(() => controller.abort(), 15000);
+		try {
+			const proxy = this.addon.resolve('addon.reyohoho-emotes-proxy');
+			const base = proxy?.isEnabled() && proxy._proxyBase ? `${proxy._proxyBase}/` : '';
+			const response = await fetch(base + API_URL, {signal: controller.signal, credentials: 'omit'});
+			if (!response.ok) throw new Error(`NASRAL streams HTTP ${response.status}`);
+			const participants = parseParticipants(await response.json());
+			const kickStatuses = await fetchKickInfo(participants, base, controller.signal);
+			const logins = participants.filter(p => !p.url).map(p => p.login);
+			let statuses = {};
+			if (logins.length) {
+				try {
+					const {data} = await this.addon.apollo.client.query({query: QUERY, variables: {logins}, fetchPolicy: 'network-only'});
+					statuses = Object.fromEntries((data?.users || []).filter(u => u?.login).map(u => [u.login.toLowerCase(), u]));
+				} catch (error) {
+					this.addon.log.warn('NASRAL Twitch status unavailable', error);
+				}
+			}
+			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			if (!participants.length) {
+				this.section?.remove();
+				this.section = null;
+				return;
+			}
+			this.section ??= this.createSection();
+			const rows = sortParticipants(participants.map(participant => ({
+				participant,
+				status: (!participant.url && statuses[participant.login]) || kickStatuses[participant.login] || {stream: participant.stream}
+			})));
+			this.section.querySelector('.rte-nasral-list').replaceChildren(...rows.map(({participant, status}) => this.createCard(participant, status)));
+			this.applyExpanded();
+			this.placeSection();
+		} catch (error) {
+			if (!controller.signal.aborted) this.addon.log.warn('NASRAL streams unavailable', error);
+		} finally {
+			clearTimeout(timeout);
+			if (this.request === controller) this.request = null;
+		}
+	}
+}
