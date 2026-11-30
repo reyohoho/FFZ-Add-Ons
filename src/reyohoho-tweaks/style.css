@@ -249,7 +249,9 @@ html:has(.channel-root__scroll-area--theatre-mode)
 /* NASRAL uses the same dimensions and theme tokens as Twitch's sidebar cards. */
 #rte-nasral-channels-sidebar { padding-bottom: 10px; }
 #rte-nasral-channels-sidebar [hidden] { display: none !important; }
-.rte-nasral-header { display: flex; align-items: center; gap: 4px; padding: 5px 10px; }
+/* Leave room for Twitch's absolutely positioned sidebar collapse button. */
+.rte-nasral-header { display: flex; align-items: center; gap: 4px; padding: 5px 40px 5px 10px; }
+.side-nav--collapsed .rte-nasral-header { padding-right: 10px; }
 .rte-nasral-header > a { color: var(--color-text-alt); font-size: 13px; font-weight: 600; }
 .rte-nasral-header button, .rte-nasral-more {
   background: transparent; border: 0; padding: 4px; color: var(--color-text-link); font: inherit; cursor: pointer;
