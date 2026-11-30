@@ -16,6 +16,7 @@ export default class NasralChannels {
 	constructor(addon) {
 		this.addon = addon;
 		this.section = null;
+		this.channelStatuses = new Map();
 		this.timer = null;
 		this.request = null;
 		this.expanded = false;
@@ -148,7 +149,7 @@ export default class NasralChannels {
 		if (stream) {
 			const viewers = document.createElement('span');
 			viewers.className = 'rte-nasral-viewers';
-			viewers.textContent = new Intl.NumberFormat(this.addon.i18n.locale || undefined, {notation: 'compact', maximumFractionDigits: 1}).format(stream.viewersCount || 0);
+			viewers.textContent = stream.viewersCount == null ? '—' : new Intl.NumberFormat(this.addon.i18n.locale || undefined, {notation: 'compact', maximumFractionDigits: 1}).format(stream.viewersCount);
 			link.append(viewers);
 		}
 		return link;
@@ -156,10 +157,19 @@ export default class NasralChannels {
 
 	renderParticipants(participants, statuses = {}, kickStatuses = {}) {
 		this.section ??= this.createSection();
-		const rows = sortParticipants(participants.map(participant => ({
-			participant,
-			status: (!participant.url && statuses[participant.login]) || kickStatuses[participant.login] || {stream: participant.stream}
-		})));
+		const rows = sortParticipants(participants.map(participant => {
+			const key = `${participant.platform}:${participant.login}`;
+			const previous = this.channelStatuses.get(key);
+			const fresh = (!participant.url && statuses[participant.login]) || kickStatuses[participant.login];
+			const status = fresh ? {...previous, ...fresh} : previous;
+			if (fresh) this.channelStatuses.set(key, status);
+			return {
+				participant,
+				status: status || {
+					stream: participant.stream && {...participant.stream, viewersCount: participant.stream.viewersCount || null}
+				}
+			};
+		}));
 		this.section.querySelector('.rte-nasral-list').replaceChildren(...rows.map(({participant, status}) => this.createCard(participant, status)));
 		this.applyExpanded();
 		this.placeSection();
