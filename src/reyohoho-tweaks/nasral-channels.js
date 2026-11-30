@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {fetchKickInfo, parseParticipants, sortParticipants} from './nasral-data.js';
+import {parseParticipants, sortParticipants} from './nasral-data.js';
 
 const API_URL = 'https://api.eventlab.dev/api/nassal/streams';
 const SETTING = 'sidebar.nasral-2026';
@@ -155,19 +155,19 @@ export default class NasralChannels {
 		return link;
 	}
 
-	renderParticipants(participants, statuses = {}, kickStatuses = {}) {
+	renderParticipants(participants, statuses = {}) {
 		this.section ??= this.createSection();
 		const rows = sortParticipants(participants.map(participant => {
 			const key = `${participant.platform}:${participant.login}`;
 			const previous = this.channelStatuses.get(key);
-			const fresh = (!participant.url && statuses[participant.login]) || kickStatuses[participant.login];
+			const fresh = participant.url
+				? {stream: participant.stream, ...(participant.avatar && {profileImageURL: participant.avatar})}
+				: statuses[participant.login];
 			const status = fresh ? {...previous, ...fresh} : previous;
 			if (fresh) this.channelStatuses.set(key, status);
 			return {
 				participant,
-				status: status || {
-					stream: participant.stream && {...participant.stream, viewersCount: participant.stream.viewersCount || null}
-				}
+				status: status || {stream: participant.stream}
 			};
 		}));
 		this.section.querySelector('.rte-nasral-list').replaceChildren(...rows.map(({participant, status}) => this.createCard(participant, status)));
@@ -203,12 +203,9 @@ export default class NasralChannels {
 					return {};
 				}
 			};
-			const [statuses, kickStatuses] = await Promise.all([
-				twitchInfo(),
-				fetchKickInfo(participants, base, controller.signal)
-			]);
+			const statuses = await twitchInfo();
 			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
-			this.renderParticipants(participants, statuses, kickStatuses);
+			this.renderParticipants(participants, statuses);
 		} catch (error) {
 			if (!controller.signal.aborted) this.addon.log.warn('NASRAL streams unavailable', error);
 		} finally {
