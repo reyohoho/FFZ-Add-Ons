@@ -37,6 +37,7 @@ export default class NasralChannels {
 			return;
 		}
 		if (this.timer != null) return;
+		this.renderParticipants([]);
 		this.Sidebar.on('mount', this.observeSidebar, this);
 		this.Sidebar.each(sidebar => this.observeSidebar(sidebar));
 		this.refresh();
@@ -81,6 +82,7 @@ export default class NasralChannels {
 		multistream.target = '_blank';
 		multistream.rel = 'noopener noreferrer';
 		multistream.textContent = this.addon.t('nasral.multistream', 'Multistream');
+		multistream.title = multistream.textContent;
 		const list = document.createElement('div');
 		list.className = 'rte-nasral-list';
 		const more = document.createElement('button');
@@ -152,42 +154,51 @@ export default class NasralChannels {
 		return link;
 	}
 
+	renderParticipants(participants, statuses = {}, kickStatuses = {}) {
+		this.section ??= this.createSection();
+		const rows = sortParticipants(participants.map(participant => ({
+			participant,
+			status: (!participant.url && statuses[participant.login]) || kickStatuses[participant.login] || {stream: participant.stream}
+		})));
+		this.section.querySelector('.rte-nasral-list').replaceChildren(...rows.map(({participant, status}) => this.createCard(participant, status)));
+		this.applyExpanded();
+		this.placeSection();
+	}
+
 	async refresh() {
 		if (!this.addon.isOn(SETTING) || this.request) return;
 		const controller = new AbortController();
 		this.request = controller;
 		const timeout = setTimeout(() => controller.abort(), 15000);
 		try {
+			await this.addon.resolve('addons').loadAddon('reyohoho-emotes-proxy');
 			const proxy = this.addon.resolve('addon.reyohoho-emotes-proxy');
-			const base = proxy?.isEnabled() && proxy._proxyBase ? `${proxy._proxyBase}/` : '';
+			await proxy?.ready();
+			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			const base = proxy?.getProxyUrl() || '';
 			const response = await fetch(base + API_URL, {signal: controller.signal, credentials: 'omit'});
 			if (!response.ok) throw new Error(`NASRAL streams HTTP ${response.status}`);
 			const participants = parseParticipants(await response.json());
-			const kickStatuses = await fetchKickInfo(participants, base, controller.signal);
+			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			this.renderParticipants(participants);
+			if (!participants.length) return;
 			const logins = participants.filter(p => !p.url).map(p => p.login);
-			let statuses = {};
-			if (logins.length) {
+			const twitchInfo = async () => {
+				if (!logins.length) return {};
 				try {
 					const {data} = await this.addon.apollo.client.query({query: QUERY, variables: {logins}, fetchPolicy: 'network-only'});
-					statuses = Object.fromEntries((data?.users || []).filter(u => u?.login).map(u => [u.login.toLowerCase(), u]));
+					return Object.fromEntries((data?.users || []).filter(u => u?.login).map(u => [u.login.toLowerCase(), u]));
 				} catch (error) {
 					this.addon.log.warn('NASRAL Twitch status unavailable', error);
+					return {};
 				}
-			}
+			};
+			const [statuses, kickStatuses] = await Promise.all([
+				twitchInfo(),
+				fetchKickInfo(participants, base, controller.signal)
+			]);
 			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
-			if (!participants.length) {
-				this.section?.remove();
-				this.section = null;
-				return;
-			}
-			this.section ??= this.createSection();
-			const rows = sortParticipants(participants.map(participant => ({
-				participant,
-				status: (!participant.url && statuses[participant.login]) || kickStatuses[participant.login] || {stream: participant.stream}
-			})));
-			this.section.querySelector('.rte-nasral-list').replaceChildren(...rows.map(({participant, status}) => this.createCard(participant, status)));
-			this.applyExpanded();
-			this.placeSection();
+			this.renderParticipants(participants, statuses, kickStatuses);
 		} catch (error) {
 			if (!controller.signal.aborted) this.addon.log.warn('NASRAL streams unavailable', error);
 		} finally {

@@ -277,4 +277,11 @@ html:has(.channel-root__scroll-area--theatre-mode)
   color: var(--color-text-link, #bf94ff);
   font-size: 12px;
 }
-.side-nav--collapsed .rte-nasral-multistream { display: none; }
+.side-nav--collapsed .rte-nasral-multistream {
+  font-size: 0;
+  text-align: center;
+}
+.side-nav--collapsed .rte-nasral-multistream::before {
+  content: '↗';
+  font-size: 18px;
+}
