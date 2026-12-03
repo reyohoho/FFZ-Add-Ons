@@ -1,3 +1,10 @@
+// Fixed deadline from nasral.pro's project.config; no extra API polling.
+export const NASRAL_ENDS_AT = Date.parse('2026-12-13T18:00:00+03:00');
+
+export function isNasralActive(now = Date.now()) {
+	return now < NASRAL_ENDS_AT;
+}
+
 const HOSTS = {
 	twitch: ['twitch.tv', 'www.twitch.tv'],
 	kick: ['kick.com', 'www.kick.com'],

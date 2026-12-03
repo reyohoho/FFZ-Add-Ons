@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {parseParticipants, sortParticipants} from './nasral-data.js';
+import {isNasralActive, NASRAL_ENDS_AT, parseParticipants, sortParticipants} from './nasral-data.js';
 
 const API_URL = 'https://api.eventlab.dev/api/nassal/streams';
 const SETTING = 'sidebar.nasral-2026';
@@ -18,15 +18,32 @@ export default class NasralChannels {
 		this.section = null;
 		this.channelStatuses = new Map();
 		this.timer = null;
+		this.expiryTimer = null;
 		this.request = null;
 		this.expanded = false;
 		this.placeSection = this.placeSection.bind(this);
 		this.observer = new MutationObserver(this.placeSection);
 		this.Sidebar = addon.elemental.define('rte-nasral-sidebar', '#side-nav', null, null, 0);
+		// Retire the setting at the deadline even when the sidebar or add-on is disabled.
+		this.scheduleExpiry();
+	}
+
+	isEnabled() {
+		return isNasralActive() && this.addon.isOn(SETTING);
+	}
+
+	scheduleExpiry() {
+		this.expiryTimer = null;
+		if (!isNasralActive()) {
+			this.update();
+			return;
+		}
+		this.expiryTimer = setTimeout(() => this.scheduleExpiry(), Math.min(NASRAL_ENDS_AT - Date.now(), 2 ** 31 - 1));
 	}
 
 	update() {
-		if (!this.addon.isOn(SETTING)) {
+		if (!isNasralActive()) this.addon.settings.remove(`addon.reyohoho-tweaks.${SETTING}`);
+		if (!this.isEnabled()) {
 			clearInterval(this.timer);
 			this.timer = null;
 			this.request?.abort();
@@ -41,18 +58,19 @@ export default class NasralChannels {
 		this.renderParticipants([]);
 		this.Sidebar.on('mount', this.observeSidebar, this);
 		this.Sidebar.each(sidebar => this.observeSidebar(sidebar));
-		this.refresh();
 		this.timer = setInterval(() => this.refresh(), 60000);
+		this.refresh();
 	}
 
 	observeSidebar(sidebar) {
 		this.observer.disconnect();
+		if (!this.isEnabled()) return;
 		this.observer.observe(sidebar, {childList: true, subtree: true});
 		this.placeSection();
 	}
 
 	placeSection() {
-		if (!this.section || !this.addon.isOn(SETTING)) return;
+		if (!this.section || !this.isEnabled()) return;
 		const sideNav = document.getElementById('side-nav');
 		const anchor = sideNav?.querySelector('.followed-side-nav-header')?.closest('.side-nav-section') ||
 			sideNav?.querySelector('.side-nav-section');
@@ -176,35 +194,45 @@ export default class NasralChannels {
 	}
 
 	async refresh() {
-		if (!this.addon.isOn(SETTING) || this.request) return;
+		if (!this.isEnabled()) {
+			this.update();
+			return;
+		}
+		if (this.request) return;
 		const controller = new AbortController();
 		this.request = controller;
 		const timeout = setTimeout(() => controller.abort(), 15000);
 		try {
 			await this.addon.resolve('addons').loadAddon('reyohoho-emotes-proxy');
+			if (controller.signal.aborted || !this.isEnabled()) return;
 			const proxy = this.addon.resolve('addon.reyohoho-emotes-proxy');
 			await proxy?.ready();
-			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			if (controller.signal.aborted || !this.isEnabled()) return;
 			const base = proxy?.getProxyUrl() || '';
 			const response = await fetch(base + API_URL, {signal: controller.signal, credentials: 'omit'});
 			if (!response.ok) throw new Error(`NASRAL streams HTTP ${response.status}`);
 			const participants = parseParticipants(await response.json());
-			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			if (controller.signal.aborted || !this.isEnabled()) return;
 			this.renderParticipants(participants);
 			if (!participants.length) return;
 			const logins = participants.filter(p => !p.url).map(p => p.login);
 			const twitchInfo = async () => {
 				if (!logins.length) return {};
 				try {
-					const {data} = await this.addon.apollo.client.query({query: QUERY, variables: {logins}, fetchPolicy: 'network-only'});
+					const {data} = await this.addon.apollo.client.query({
+						query: QUERY,
+						variables: {logins},
+						fetchPolicy: 'network-only',
+						context: {fetchOptions: {signal: controller.signal}, queryDeduplication: false}
+					});
 					return Object.fromEntries((data?.users || []).filter(u => u?.login).map(u => [u.login.toLowerCase(), u]));
 				} catch (error) {
-					this.addon.log.warn('NASRAL Twitch status unavailable', error);
+					if (!controller.signal.aborted) this.addon.log.warn('NASRAL Twitch status unavailable', error);
 					return {};
 				}
 			};
 			const statuses = await twitchInfo();
-			if (controller.signal.aborted || !this.addon.isOn(SETTING)) return;
+			if (controller.signal.aborted || !this.isEnabled()) return;
 			this.renderParticipants(participants, statuses);
 		} catch (error) {
 			if (!controller.signal.aborted) this.addon.log.warn('NASRAL streams unavailable', error);

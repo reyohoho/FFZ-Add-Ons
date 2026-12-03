@@ -3,6 +3,7 @@ import ChannelTweaks from './channel-tweaks.js';
 import ChatResize from './chat-resize.js';
 import LiveCatchup from './live-catchup.js';
 import NasralChannels from './nasral-channels.js';
+import {isNasralActive} from './nasral-data.js';
 import VodChatSync from './vod-chat-sync.js';
 import VodRealTime from './vod-real-time.js';
 import VolumeWheel from './volume-wheel.js';
@@ -82,6 +83,7 @@ class ReyohohoTweaks extends Addon {
 		let section;
 		SETTINGS.forEach((entry, sort) => {
 			section = entry.section ?? section;
+			if (entry.key === 'sidebar.nasral-2026' && !isNasralActive()) return;
 			const numeric = entry.min != null;
 			this.settings.add(`${PREFIX}.${entry.key}`, {
 				default: entry.default,
