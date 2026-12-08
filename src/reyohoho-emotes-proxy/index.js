@@ -262,36 +262,33 @@ class EmotesProxy extends Addon {
 	applyProxy(url, service) {
 		if (!this._proxyBase || !this.isEnabled()) return url;
 
-		if (service) {
-			if (!this.isServiceEnabled(service)) return url;
-		} else {
-			service = this._detectService(url);
-			if (!service || !this.isServiceEnabled(service)) return url;
-		}
+		if (!this._parseProxyTarget(url)) return url;
+		service ||= this._detectService(url);
+		if (!service || !this.isServiceEnabled(service)) return url;
+		return `${this._proxyBase}/${url.startsWith('//') ? `https:${url}` : url}`;
+	}
 
-		if (url.startsWith('//'))
-			return `${this._proxyBase}/https:${url}`;
-
-		if (url.startsWith('http'))
-			return `${this._proxyBase}/${url}`;
-
-		return url;
+	_parseProxyTarget(url) {
+		try {
+			const parsed = new URL(url.startsWith('//') ? `https:${url}` : url);
+			if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+			if (parsed.hostname === 'rte.net.ru' || parsed.hostname.endsWith('.rte.net.ru')) return null;
+			return parsed;
+		} catch { return null; }
 	}
 
 	_detectService(url) {
+		const parsed = this._parseProxyTarget(url);
+		if (!parsed) return null;
 		for (const [service, hosts] of Object.entries(SERVICE_HOSTS)) {
-			if (hosts.some(h => url.includes(h)))
+			if (hosts.some(h => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`)))
 				return service;
 		}
 		return null;
 	}
 
 	_isApiHost(url) {
-		for (const host of API_HOSTS) {
-			if (url.includes(host))
-				return true;
-		}
-		return false;
+		return API_HOSTS.has(this._parseProxyTarget(url)?.hostname);
 	}
 
 	_installFetchInterceptor() {
