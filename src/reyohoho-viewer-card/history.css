@@ -1,0 +1,195 @@
+.rte-message-history {
+  position: relative;
+  min-width: 0;
+  border-top: 1px solid var(--color-border-base, #35353b);
+  background: var(--color-background-base, #18181b);
+  color: var(--color-text-base, #efeff1);
+  font-size: 1.2rem;
+}
+
+.rte-message-history-header {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1.1rem 1.2rem;
+  font-size: 1.3rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.rte-message-history-header::-webkit-details-marker {
+  display: none;
+}
+
+.rte-message-history-header::after {
+  content: '';
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-left: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.65;
+}
+
+.rte-message-history[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.rte-message-history-count {
+  min-width: 2.2rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--color-background-button-secondary-default, #35353b);
+  color: var(--color-text-alt-2, #adadb8);
+  font-size: 1.1rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rte-message-history-note {
+  margin: -0.2rem 1.2rem 0.8rem;
+  color: var(--color-text-alt-2, #adadb8);
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.rte-message-history-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(32rem, 42vh);
+  min-height: 8rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-base, #53535f) transparent;
+}
+
+.rte-message-history-date {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.7rem 1.2rem;
+  color: var(--color-text-alt-2, #adadb8);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.rte-message-history-date::before,
+.rte-message-history-date::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--color-border-base, #35353b);
+}
+
+.rte-message-history-line {
+  display: grid;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.45rem 1.2rem;
+  line-height: 1.6;
+}
+
+.rte-message-history-line:hover {
+  background: var(--color-background-interactable-hover, rgba(128, 128, 128, 0.12));
+}
+
+.rte-message-history-line > time {
+  padding-top: 0.15rem;
+  color: var(--color-text-alt-2, #adadb8);
+  font-family: ui-monospace, monospace;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rte-message-history-message {
+  min-width: 0;
+  padding: 0 !important;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.rte-message-history-message .chat-line__mod-icons,
+.rte-message-history-message .chat-line__reply-icon,
+.rte-message-history-message .rte-copypasta-message-button {
+  display: none !important;
+}
+
+.rte-message-history-message.rte-chat-line-deleted {
+  opacity: 0.55;
+}
+
+.rte-message-history-message img {
+  max-width: 100%;
+}
+
+.rte-message-history-empty {
+  margin: 0;
+  padding: 2.5rem 1.5rem;
+  color: var(--color-text-alt-2, #adadb8);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.rte-message-history-latest {
+  position: sticky;
+  bottom: 0.8rem;
+  display: block;
+  max-width: calc(100% - 2.4rem);
+  margin: 0.8rem auto;
+  padding: 0.65rem 1.2rem;
+  border: 1px solid var(--color-border-base, #53535f);
+  border-radius: 0.6rem;
+  background: var(--color-background-button-primary-default, #9147ff);
+  color: var(--color-text-button-primary, #fff);
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rte-message-history-latest:hover {
+  background: var(--color-background-button-primary-hover, #772ce8);
+}
+
+.rte-message-history-date[hidden],
+.rte-message-history-latest[hidden] {
+  display: none;
+}
+
+.rte-message-history-header:focus-visible,
+.rte-message-history-list:focus-visible,
+.rte-message-history-latest:focus-visible {
+  outline: 2px solid var(--color-border-input-focus, #a970ff);
+  outline-offset: -2px;
+}
+
+@supports (scroll-initial-target: nearest) {
+  .rte-message-history-row:last-child {
+    scroll-initial-target: nearest;
+  }
+}
+
+.rte-message-history-older {
+  display: block;
+  width: 100%;
+  padding: 0.8rem 1.2rem;
+  color: var(--color-text-link, #bf94ff);
+  text-align: center;
+  cursor: pointer;
+  font-size: 1.1rem;
+}
+.rte-message-history-older:hover {
+  background: var(--color-background-interactable-hover, rgba(128, 128, 128, 0.12));
+}
+.rte-message-history-older[hidden] {
+  display: none;
+}
+.rte-message-history-older:disabled {
+  color: var(--color-text-alt-2, #adadb8);
+  cursor: wait;
+}
+.rte-history-ffz-message > .chat-author__display-name {
+  font-weight: 600;
+}

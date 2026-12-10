@@ -1,4 +1,10 @@
 import gql from 'graphql-tag';
+import MessageHistory from './message-history.js';
+import MessageHistoryView from './history-view.js';
+import MessageLogs from './message-logs.js';
+import historyStyle from './history.css';
+
+const {createElement} = FrankerFaceZ.utilities.dom;
 
 const SETTING_PREFIX = 'addon.reyohoho-viewer-card';
 const STYLE_ID = 'rte-viewer-card-style';
@@ -53,9 +59,14 @@ class ReYohohoViewerCard extends Addon {
 		this.inject('i18n');
 		this.inject('site');
 		this.inject('site.apollo');
+		this.inject('chat');
 
 		this._observer = null;
 		this._scanScheduled = false;
+		this._scanFrame = null;
+		this._history = new MessageHistory();
+		this._historyCards = new Map();
+		this._historyDirty = false;
 	}
 
 	onEnable() {
@@ -64,8 +75,8 @@ class ReYohohoViewerCard extends Addon {
 			ui: {
 				sort: 0,
 				path: 'Add-Ons > ReYohoho Viewer Card',
-				title: 'Enable Viewer Card stats',
-				description: 'Adds account creation date, follow date, follower count, and gifted-subscription info to the chat viewer card (data Twitch removed from the card UI).',
+				title: 'Enable Viewer Card enhancements',
+				description: 'Adds local message history, account creation date, follow date, follower count, and gifted-subscription info to chat viewer cards.',
 				component: 'setting-check-box'
 			},
 			changed: () => this._onSettingChange()
@@ -81,6 +92,7 @@ class ReYohohoViewerCard extends Addon {
 		this._stopObserver();
 		this._removeInjected();
 		document.getElementById(STYLE_ID)?.remove();
+		document.getElementById(`${STYLE_ID}-history`)?.remove();
 	}
 
 	_onSettingChange() {
@@ -110,12 +122,25 @@ class ReYohohoViewerCard extends Addon {
 
 		this._observer = new MutationObserver(() => this._scheduleScan());
 		this._observer.observe(document.body, {childList: true, subtree: true});
+		this.on('chat:receive-message', this._receiveMessage, this);
+		this.on('chat:mod-user', this._moderateMessages, this);
+		this.on('chat:clear-chat', this._clearHistory, this);
+		this.settings.main_context.on('context_changed', this._onChannelChange, this);
+		this._onChannelChange();
+		this._seedHistory();
 
 		// Handle a card that is already open.
 		this._scan();
 	}
 
 	_stopObserver() {
+		this.off('chat:receive-message', this._receiveMessage, this);
+		this.off('chat:mod-user', this._moderateMessages, this);
+		this.off('chat:clear-chat', this._clearHistory, this);
+		this.settings.main_context.off('context_changed', this._onChannelChange, this);
+		if (this._scanFrame != null) cancelAnimationFrame(this._scanFrame);
+		this._scanFrame = null;
+		this._scanScheduled = false;
 		if (this._observer) {
 			this._observer.disconnect();
 			this._observer = null;
@@ -125,7 +150,8 @@ class ReYohohoViewerCard extends Addon {
 	_scheduleScan() {
 		if (this._scanScheduled) return;
 		this._scanScheduled = true;
-		requestAnimationFrame(() => {
+		this._scanFrame = requestAnimationFrame(() => {
+			this._scanFrame = null;
 			this._scanScheduled = false;
 			this._scan();
 		});
@@ -134,11 +160,27 @@ class ReYohohoViewerCard extends Addon {
 	_scan() {
 		if (!this.settings.get(`${SETTING_PREFIX}.enabled`)) return;
 
-		for (const card of document.querySelectorAll(CARD_SELECTOR))
+		for (const [card, state] of this._historyCards) {
+			if (!card.isConnected) {
+				state.logs?.close();
+				state.view.destroy();
+				this._historyCards.delete(card);
+			}
+		}
+		for (const card of document.querySelectorAll(CARD_SELECTOR)) {
+			this._renderHistory(card);
 			this._tryInject(card);
+		}
+		this._historyDirty = false;
 	}
 
 	_removeInjected() {
+		for (const {view, logs} of this._historyCards.values()) {
+			logs?.close();
+			view.destroy();
+		}
+		this._historyCards.clear();
+		this._history = new MessageHistory();
 		document.querySelectorAll(`.${STATS_CLASS}`).forEach(el => el.remove());
 		document.querySelectorAll('[data-rte-vc-processed]').forEach(el => {
 			delete el.dataset.rteVcProcessed;
@@ -150,11 +192,13 @@ class ReYohohoViewerCard extends Addon {
 	// ================================================================
 
 	_tryInject(card) {
-		if (!card || card.dataset.rteVcProcessed) return;
+		if (!card) return;
+		const identity = `${this._getChannelID()}:${this._getCardLogin(card)}`;
+		if (card.dataset.rteVcProcessed === identity) return;
 
 		const overlay = card.querySelector(OVERLAY_SELECTOR);
 		if (!overlay) return;
-		if (overlay.querySelector(`.${STATS_CLASS}`)) return;
+		overlay.querySelector(`.${STATS_CLASS}`)?.remove();
 
 		const login = this._getCardLogin(card);
 		if (!login) return;
@@ -164,13 +208,13 @@ class ReYohohoViewerCard extends Addon {
 
 		// Mark as processed only once we have everything needed to run the query,
 		// so incomplete cards keep getting retried by the observer.
-		card.dataset.rteVcProcessed = '1';
+		card.dataset.rteVcProcessed = identity;
 
 		this._query(login, channelID)
 			.then(user => {
 				if (!user) return;
 				// Card may have been closed/replaced while loading.
-				if (!card.isConnected) return;
+				if (!card.isConnected || card.dataset.rteVcProcessed !== identity || this._getCardLogin(card) !== login) return;
 				const liveOverlay = card.querySelector(OVERLAY_SELECTOR);
 				if (!liveOverlay || liveOverlay.querySelector(`.${STATS_CLASS}`)) return;
 
@@ -179,7 +223,7 @@ class ReYohohoViewerCard extends Addon {
 			})
 			.catch(err => {
 				this.log.error('Failed to load viewer card stats.', err);
-				delete card.dataset.rteVcProcessed;
+				if (card.dataset.rteVcProcessed === identity) delete card.dataset.rteVcProcessed;
 			});
 	}
 
@@ -194,6 +238,136 @@ class ReYohohoViewerCard extends Addon {
 	_getChannelID() {
 		const ctx = this.settings?.main_context?._context;
 		return ctx?.channelID || null;
+	}
+
+	_onChannelChange() {
+		if (!this._history.setChannel(this._getChannelID())) return;
+		for (const {view, logs} of this._historyCards.values()) {
+			logs?.close();
+			view.destroy();
+		}
+		this._historyCards.clear();
+		this._scheduleScan();
+	}
+
+	_seedHistory() {
+		const channelID = this._getChannelID();
+		for (const {message} of this.chat.iterateMessages(true, false, false)) {
+			if (String(message.roomID ?? message.channelID) !== String(channelID)) continue;
+			const msg = this.chat.standardizeMessage(message);
+			if (!msg.ffz_removed && !msg.deleted) this._history.add(null, msg);
+		}
+	}
+
+	_receiveMessage(event) {
+		const {message, channelID} = event;
+		queueMicrotask(() => {
+			if (!this._observer || event.defaultPrevented || message.ffz_removed || message.deleted) return;
+			if (String(channelID) !== String(this._getChannelID())) return;
+			this._onChannelChange();
+			if (this._history.add(null, message)) {
+				this._historyDirty = true;
+				this._scheduleScan();
+			}
+		});
+	}
+
+	_moderateMessages(type, login, messageID, message) {
+		const room = message?.channel?.replace(/^#/, '');
+		const channel = this.settings.main_context._context?.channel;
+		if (room && channel && room !== channel) return;
+		const mode = this.chat.context.get('chat.filtering.display-deleted');
+		const detailed = mode === 'DETAILED' || (!mode && this.site.getUser()?.moderator);
+		const hide = !detailed || this.chat.context.get('chat.filtering.remove-deleted') === 3;
+		let changed = this._history.moderate(login, messageID, hide);
+		for (const {logs} of this._historyCards.values()) {
+			if (logs?.moderate(login, messageID, hide)) changed = true;
+		}
+		if (changed) {
+			this._historyDirty = true;
+			this._scheduleScan();
+		}
+	}
+
+	_clearHistory() {
+		this._history.messages.clear();
+		this._historyDirty = true;
+		this._scheduleScan();
+	}
+
+	_renderHistory(card) {
+		const login = this._getCardLogin(card);
+		const channelID = this._getChannelID();
+		if (!login || !channelID) return;
+		let state = this._historyCards.get(card);
+		if (state && (state.login !== login || state.channelID !== channelID)) {
+			state.logs?.close();
+			state.view.destroy();
+			this._historyCards.delete(card);
+			state = null;
+		}
+		if (!state) {
+			const ru = this.i18n.locale?.startsWith('ru');
+			const view = new MessageHistoryView({
+				title: this._t('addon.reyohoho-viewer-card.history.title', ru ? 'История сообщений' : 'Message history'),
+				note: this._t('addon.reyohoho-viewer-card.history.note', ru ? 'Сообщения, полученные в этой вкладке · до 1000 на канал' : 'Messages received in this tab · up to 1,000 per channel'),
+				empty: this._t('addon.reyohoho-viewer-card.history.empty', ru ? 'Сообщений от этого пользователя пока нет.' : 'No messages from this user received yet.'),
+				latest: this._t('addon.reyohoho-viewer-card.history.latest', ru ? 'К последним сообщениям' : 'Jump to latest messages'),
+				older: this._t('addon.reyohoho-viewer-card.history.older', ru ? 'Загрузить более ранние сообщения' : 'Load older messages'),
+				loading: this._t('addon.reyohoho-viewer-card.history.loading', ru ? 'Загрузка истории Twitch…' : 'Loading Twitch history…'),
+				retry: this._t('addon.reyohoho-viewer-card.history.retry', ru ? 'Не удалось загрузить историю · повторить' : 'Could not load history · retry'),
+				loadOlder: () => this._loadHistory(state),
+				renderMessage: entry => this._renderHistoryMessage(entry)
+			});
+			const logs = this.site.getUser() ? new MessageLogs((query, variables, options) =>
+				this.apollo.client.query({query, variables, ...options}), channelID, null, login) : null;
+			state = {login, channelID, view, logs};
+			this._historyCards.set(card, state);
+			card.appendChild(view.element);
+			view.update(this._history.get(null, login, true));
+			this._loadHistory(state);
+		} else if (this._historyDirty) state.view.update(state.logs?.merge(this._history.get(null, login, true)) ?? this._history.get(null, login, true));
+	}
+
+	async _loadHistory(state) {
+		const {logs, view, login} = state;
+		if (!logs || logs.closed || logs.loading || !logs.hasMore) return;
+		view.setLogState({loading: true, hasMore: true, error: false});
+		let error = false;
+		try {
+			await logs.load();
+			if (!logs.closed) {
+				if (logs.allowed) view.description.textContent = this._t('addon.reyohoho-viewer-card.history.logs-note',
+					this.i18n.locale?.startsWith('ru') ? 'История Twitch и сообщения, полученные в этой вкладке' : 'Twitch history and messages received in this tab');
+				view.update(logs.merge(this._history.get(null, login, true)));
+			}
+		} catch (cause) {
+			error = true;
+			this.log.error('Failed to load viewer card history.', cause);
+		} finally {
+			if (!logs.closed) view.setLogState({loading: false, hasMore: logs.hasMore, error});
+		}
+	}
+
+	_renderHistoryMessage({message}) {
+		if (!message.ffz_standardized) {
+			message.roomID = this._getChannelID();
+			message.roomLogin = this.settings.main_context._context?.channel;
+			this.chat.standardizeMessage(message);
+		}
+		const user = message.user;
+		const overrides = this.resolve('chat.overrides');
+		const rawColor = overrides?.getColor?.(user.id) || user.color;
+		const color = this.resolve('site.chat')?.colors?.process?.(rawColor) ?? rawColor;
+		const tokens = message.ffz_tokens || this.chat.tokenizeMessage(message, this.site.getUser());
+		message.ffz_tokens = tokens;
+		return createElement('div', {className: `rte-history-ffz-message${message.is_action ? ' rte-history-action' : ''}`}, [
+			createElement('span', {className: 'chat-line__message--badges'}, this.chat.badges.render(message, createElement)),
+			createElement('span', {className: 'chat-author__display-name', style: color ? {color} : null},
+				overrides?.getName?.(user.id) || user.displayName || user.login),
+			createElement('span', null, ': '),
+			createElement('span', {className: 'message'}, this.chat.renderTokens(tokens, createElement))
+		]);
 	}
 
 	_query(login, channelID) {
@@ -317,6 +491,13 @@ class ReYohohoViewerCard extends Addon {
 	// ================================================================
 
 	_installStyles() {
+		if (!document.getElementById(`${STYLE_ID}-history`)) {
+			const link = document.createElement('link');
+			link.id = `${STYLE_ID}-history`;
+			link.rel = 'stylesheet';
+			link.href = historyStyle;
+			document.head.appendChild(link);
+		}
 		if (document.getElementById(STYLE_ID)) return;
 
 		const style = document.createElement('style');
