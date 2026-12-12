@@ -85,7 +85,7 @@ const COMMANDS = [
 		description: 'Usage: "/party [on|off]" - Toggle a Party color filter on the page',
 		commandArgs: [{name: 'state', isRequired: false}]
 	},
-	{name: 'rte', description: 'Usage: "/rte" - ReYohoho Twitch Extension!'},
+	{name: 'rte', description: 'Usage: "/rte" - ReYohoho Twitch Emotes (FFZ)!'},
 	{
 		name: 'b',
 		description: 'Usage: "/b <login> [reason]" - Shortcut for /ban',
@@ -242,7 +242,7 @@ class ReYohohoChatCommands extends Addon {
 				case 'rte':
 					return this._sendMessage(event, this._t(
 						'addon.reyohoho-chat-commands.message.rte',
-						'ReYohoho Twitch Extension! reyohohoNice'
+						'ReYohoho Twitch Emotes (FFZ)! reyohohoNice'
 					));
 				case 'b':
 					return this._sendAlias(event, '/ban', args);
