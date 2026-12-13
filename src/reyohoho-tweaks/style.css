@@ -287,3 +287,340 @@ html:has(.channel-root__scroll-area--theatre-mode)
   content: '↗';
   font-size: 18px;
 }
+
+/* Favorite Channels sidebar — styled to match Twitch's native side-nav channel list */
+.rte-favorite-channels-sidebar {
+  padding: 0 0 10px 0;
+}
+
+.rte-favorite-channels-sidebar__header {
+  display: flex;
+  align-items: center;
+  padding: 5px 10px;
+}
+
+.rte-favorite-channels-sidebar__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-alt, #adadb8);
+}
+
+.rte-favorite-channels-sidebar__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.side-nav--collapsed #rte-favorite-channels-sidebar .rte-favorite-channels-sidebar__header,
+.side-nav--collapsed #rte-favorite-channels-sidebar .rte-favorite-channels-card__info {
+  display: none;
+}
+
+.side-nav--collapsed #rte-favorite-channels-sidebar .rte-favorite-channels-card__avatar--live::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--color-background-base, #0e0e10);
+  border-radius: 50%;
+  background: var(--color-fill-live, #eb0400);
+}
+
+#rte-favorite-channels-sidebar [hidden] {
+  display: none !important;
+}
+
+.side-nav--collapsed #rte-favorite-channels-sidebar .rte-favorite-channels-sidebar__show-more-btn {
+  justify-content: center;
+  font-size: 0;
+  padding: 8px 0;
+}
+
+.side-nav--collapsed #rte-favorite-channels-sidebar .rte-favorite-channels-sidebar__show-more-btn::after {
+  content: '';
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+}
+
+.side-nav--collapsed #rte-favorite-channels-sidebar [aria-expanded='true']::after {
+  transform: rotate(225deg);
+}
+
+.rte-favorite-channels-sidebar__show-more-btn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--color-text-link, #bf94ff);
+  cursor: pointer;
+}
+
+.rte-favorite-channels-sidebar__show-more-btn:hover {
+  text-decoration: underline;
+}
+
+.rte-favorite-channels-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.1s ease-in;
+}
+
+.rte-favorite-channels-card:hover {
+  text-decoration: none;
+  background-color: var(--color-background-interactable-hover, rgba(83, 83, 95, 0.48));
+}
+
+.rte-favorite-channels-card__avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+}
+
+.rte-favorite-channels-card__avatar-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: var(--color-background-alt-2, #26262c);
+}
+
+.rte-favorite-avatar--offline > :first-child {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.rte-favorite-platform-icon {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-background-alt, #1f1f23);
+  pointer-events: none;
+}
+
+.rte-favorite-avatar--offline .rte-favorite-platform-icon {
+  filter: grayscale(1) brightness(0.82);
+}
+
+.rte-favorite-platform-icon[data-platform='kick'] {
+  padding: 2.5px;
+  background: #101113;
+}
+
+.rte-favorite-channels-card__info {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.rte-favorite-channels-card__name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rte-favorite-channels-card__name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text-base, #efeff1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rte-favorite-channels-card__viewers {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--color-text-alt, #adadb8);
+}
+
+.rte-favorite-channels-card__live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-fill-live, #eb0400);
+}
+
+.rte-favorite-channels-card__subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--color-text-alt-2, #adadb8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rte-favorite-channels-card__subtitle--offline {
+  color: var(--color-text-alt, #898395);
+}
+
+/* Channel-page Favorite button (next to the Follow button) */
+.rte-favorite-channel-button {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.rte-favorite-channel-button__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-background-button-secondary-default, rgba(83, 83, 95, 0.38));
+  color: var(--color-text-base, #efeff1);
+  cursor: pointer;
+  transition:
+    background-color 0.1s ease-in,
+    color 0.1s ease-in,
+    transform 0.1s ease-in;
+}
+
+.rte-favorite-channel-button__btn:hover {
+  background: var(--color-background-button-secondary-hover, rgba(83, 83, 95, 0.58));
+}
+
+.rte-favorite-channel-button__btn:active {
+  transform: scale(0.92);
+}
+
+.rte-favorite-channel-button__btn--active {
+  color: #f5c518;
+}
+
+.rte-favorite-channel-button__btn svg {
+  display: block;
+}
+
+/* Tooltip for our own sidebar cards (favorites, friends), styled like the native Twitch one */
+.rte-sidebar-tooltip {
+  position: fixed;
+  z-index: 5000;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--color-background-float, #323239);
+  box-shadow:
+    0 4px 8px rgba(0, 0, 0, 0.6),
+    0 0 4px rgba(0, 0, 0, 0.4);
+  color: var(--color-text-base, #efeff1);
+  pointer-events: none;
+
+  .online-side-nav-channel-tooltip__body {
+    width: 200px;
+    padding: 0 4px;
+  }
+
+  p {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.rte-channel-avatar-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-base, #efeff1);
+  font-weight: 600;
+}
+
+.rte-sidebar-preview {
+  display: block;
+  width: 22rem;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 0.5rem;
+  border-radius: 0.4rem;
+  object-fit: cover;
+  background: var(--color-background-alt-2);
+}
+
+.rte-sidebar-preview-anchor {
+  position: relative;
+}
+
+.rte-sidebar-preview-anchor > .rte-sidebar-preview {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 4px var(--color-background-float, #303032),
+    0 0 8px 3px rgba(0, 0, 0, 0.32);
+}
+
+.rte-sidebar-preview-anchor > .rte-sidebar-preview[data-side='above'] {
+  bottom: calc(100% + 13px);
+  visibility: visible;
+}
+
+.rte-sidebar-preview-anchor > .rte-sidebar-preview[data-side='below'] {
+  top: calc(100% + 13px);
+  visibility: visible;
+}
+
+.rte-sidebar-preview-video {
+  position: fixed;
+  z-index: 10000;
+  overflow: hidden;
+  border-radius: 0.4rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+
+  &.playing {
+    opacity: 1;
+  }
+
+  & iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+}

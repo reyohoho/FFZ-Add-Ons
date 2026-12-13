@@ -1,9 +1,11 @@
 import Ambilight from './ambilight.js';
 import ChannelTweaks from './channel-tweaks.js';
 import ChatResize from './chat-resize.js';
+import Favorites from './favorites/favorites.js';
 import LiveCatchup from './live-catchup.js';
 import NasralChannels from './nasral-channels.js';
 import {isNasralActive} from './nasral-data.js';
+import SidebarPreview from './sidebar-preview.js';
 import VodChatSync from './vod-chat-sync.js';
 import VodRealTime from './vod-real-time.js';
 import VolumeWheel from './volume-wheel.js';
@@ -53,6 +55,12 @@ const SETTINGS = [
 
 	{key: 'sidebar.sort-by-viewers', default: false, section: 'Sidebar', title: 'Sort followed channels by viewers',
 		description: 'Switch the followed channels list to the "Viewers (High to Low)" sort.'},
+	{key: 'sidebar.preview', default: true, title: 'Show Twitch stream previews in the sidebar',
+		description: 'Hover over a live channel or open its card with the keyboard. Previews also work alongside the Knock button.'},
+	{key: 'sidebar.preview-video', default: false, title: 'Play muted video in sidebar previews',
+		description: 'Requires sidebar previews. Playing live video uses more data.'},
+	{key: 'sidebar.favorites', default: false, title: 'Show favorite channels',
+		description: 'Use the star next to Follow or add a login or link below. The list is saved locally. When enabled, RTE receives the platform and login of each non-Twitch channel to check its live status.'},
 	{key: 'sidebar.nasral-2026', default: true, title: 'NASRAL 2026',
 		description: 'Show NASRAL 2026 participants in the sidebar. Enable this setting to restore the hidden list.'}
 ];
@@ -107,9 +115,12 @@ class ReyohohoTweaks extends Addon {
 		this.channelTweaks = new ChannelTweaks(this);
 		this.volumeWheel = new VolumeWheel(this);
 		this.nasralChannels = new NasralChannels(this);
+		this.sidebarPreview = new SidebarPreview(this);
+		this.favorites = new Favorites(this);
 	}
 
 	onEnable() {
+		this.favorites.start();
 		this.active = true;
 		this.resetAmbilight();
 		if (!document.getElementById(STYLE_ID))
@@ -137,6 +148,7 @@ class ReyohohoTweaks extends Addon {
 
 	onDisable() {
 		this.active = false;
+		this.favorites.stop();
 		this.off('site.player:update-gui', this.ambilight.addButton, this.ambilight);
 		this.update();
 		document.getElementById(STYLE_ID)?.remove();
@@ -151,6 +163,8 @@ class ReyohohoTweaks extends Addon {
 		this.channelTweaks.update();
 		this.volumeWheel.update();
 		this.nasralChannels.update();
+		this.sidebarPreview.update();
+		this.favorites.update();
 	}
 
 	get(key) {

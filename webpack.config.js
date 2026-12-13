@@ -247,6 +247,11 @@ const config = {
 				}
 			},
 			{
+				test: /\.(png|svg)$/,
+				include: path.resolve(__dirname, 'src/reyohoho-tweaks/favorites/icons'),
+				type: 'asset/inline'
+			},
+			{
 				test: /\.json$/,
 				include: /src/,
 				type: 'asset/resource',
