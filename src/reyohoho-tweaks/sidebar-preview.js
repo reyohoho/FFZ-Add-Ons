@@ -47,8 +47,9 @@ export default class SidebarPreview {
 		this.videoLayer?.remove();
 		this.videoLayer = null;
 		this.switchingChannel = false;
-		window.removeEventListener('message', this.handlePlayerMessage);
-		if (video) window.addEventListener('message', this.handlePlayerMessage);
+		const listenVideo = video ? 'addEventListener' : 'removeEventListener';
+		window[listenVideo]('message', this.handlePlayerMessage);
+		document[listenVideo]('visibilitychange', this.handleVisibility);
 		if (enabled === this.enabled) {
 			const image = document.querySelector(`img.${PREVIEW_CLASS}`);
 			if (video && image) this.scheduleVideo(image);
@@ -89,6 +90,8 @@ export default class SidebarPreview {
 		document.body.append(tooltip);
 		this.anchor = anchor;
 		this.tooltip = tooltip;
+		// Favorites and Friends can replace a hovered link without firing mouseout.
+		this.observer.observe(document.body, {subtree: true, childList: true});
 		this.addPreview(body);
 		const rect = anchor.getBoundingClientRect();
 		tooltip.style.left = `${rect.right + 12}px`;
@@ -98,10 +101,7 @@ export default class SidebarPreview {
 	hideTooltip() {
 		this.tooltip?.remove();
 		this.tooltip = this.anchor = null;
-	}
-
-	hideDetachedTooltip() {
-		if (this.anchor && !this.anchor.isConnected) this.hideTooltip();
+		if (!this.observerTimer && !this.guestImage) this.observer.disconnect();
 	}
 
 	leaveCard = event => {
@@ -133,7 +133,7 @@ export default class SidebarPreview {
 		this.observer.observe(document.body, {subtree: true, childList: true});
 		clearTimeout(this.observerTimer);
 		this.observerTimer = setTimeout(() => {
-			if (!this.guestImage) this.observer.disconnect();
+			if (!this.guestImage && !this.anchor) this.observer.disconnect();
 			this.observerTimer = null;
 		}, 2000);
 		const current = document.querySelector(TOOLTIP_SELECTOR);
@@ -141,9 +141,10 @@ export default class SidebarPreview {
 	};
 
 	checkTooltips = mutations => {
+		if (this.anchor && !this.anchor.isConnected) this.hideTooltip();
 		if (this.guestImage && !this.guestImage.isConnected) this.removeGuestPreview?.();
 		if (!this.observerTimer) {
-			if (!this.guestImage) this.observer.disconnect();
+			if (!this.guestImage && !this.anchor) this.observer.disconnect();
 			return;
 		}
 		for (const mutation of mutations) {
@@ -215,6 +216,16 @@ export default class SidebarPreview {
 		};
 	}
 
+	handleVisibility = () => {
+		if (document.hidden) {
+			clearTimeout(this.videoTimer);
+			this.hideVideo();
+		} else {
+			const image = document.querySelector(`img.${PREVIEW_CLASS}`);
+			if (image) this.scheduleVideo(image);
+		}
+	};
+
 	scheduleVideo(image) {
 		clearTimeout(this.videoTimer);
 		if (!this.video) return;
@@ -232,9 +243,10 @@ export default class SidebarPreview {
 
 	// Twitch recreates the tooltip on every hover, so one player lives in our own fixed layer laid over the thumbnail
 	showVideo(login, image) {
-		if (!image.isConnected || image.dataset.side === 'none' || image.dataset.login !== login) return;
+		if (document.hidden || !image.isConnected || image.dataset.side === 'none' || image.dataset.login !== login) return;
 
 		if (this.videoLayer == null) {
+			this.playerReady = false;
 			const iframe = document.createElement('iframe');
 			// No allow="autoplay": the player can only start muted
 			iframe.src = `${PLAYER_ORIGIN}/?channel=${login}&parent=${window.location.hostname}&muted=true&controls=false&autoplay=true`;
@@ -286,16 +298,30 @@ export default class SidebarPreview {
 		clearTimeout(this.playFallbackTimer);
 		this.videoImage = null;
 		if (this.videoLayer == null || this.videoLayer.hidden) return;
+		// An iframe still loading the embed cannot receive Pause or SetChannel.
+		// Discard only that frame and keep reusing an initialized player.
+		if (!this.playerReady) {
+			this.videoLayer.remove();
+			this.videoLayer = null;
+			return;
+		}
 		this.videoLayer.hidden = true;
+		this.videoLayer.classList.remove('playing');
 		this.sendPlayerCommand(PlayerCommands.PAUSE);
 	}
 
 	handlePlayerMessage = ({source, origin, data}) => {
 		if (origin !== PLAYER_ORIGIN || this.videoLayer == null || source !== this.videoLayer.firstChild.contentWindow) return;
 		if (data?.namespace !== EMBED_NAMESPACE || data.eventName !== 'UPDATE_STATE') return;
-		const {playback, channelName, qualitiesAvailable = []} = data.params || {};
+		const {playback, channelName, qualitiesAvailable} = data.params || {};
+		if (!playback) return;
+		this.playerReady = true;
+		if (this.videoLayer.hidden) {
+			if (playback === 'Playing') this.sendPlayerCommand(PlayerCommands.PAUSE);
+			return;
+		}
 		// After SetChannel the player often stops at Ready instead of autoplaying the new channel
-		if (playback === 'Ready' && channelName === this.videoLogin && !this.videoLayer.hidden) {
+		if (playback === 'Ready' && channelName === this.videoLogin) {
 			this.sendPlayerCommand(PlayerCommands.PLAY);
 		}
 		// Ads report Buffering, so the thumbnail stays until real video plays; later rebuffering keeps the video shown
@@ -307,7 +333,7 @@ export default class SidebarPreview {
 		this.videoLayer.classList.toggle('playing', playing || (shown && playback === 'Buffering'));
 
 		// The player resets quality on every channel switch and resume; resending it while playing makes the player restart
-		if (!playing || this.qualityLogin === channelName) return;
+		if (!playing || this.qualityLogin === channelName || !Array.isArray(qualitiesAvailable)) return;
 		const qualities = qualitiesAvailable.filter(({height}) => height > 0).sort((a, b) => a.height - b.height);
 		const quality = qualities.find(({height}) => height >= VIDEO_MIN_HEIGHT) ?? qualities.at(-1);
 		if (quality == null) return;

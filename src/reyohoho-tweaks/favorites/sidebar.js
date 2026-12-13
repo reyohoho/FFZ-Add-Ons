@@ -94,8 +94,15 @@ export function createSection(addon) {
 			if (!!first !== !!second) return first ? -1 : 1;
 			return (second?.viewersCount || 0) - (first?.viewersCount || 0);
 		});
-		list.replaceChildren(...rows.map(({channel, status}) => createCard(addon, channel, status)));
+		// A status refresh can reorder links or move the focused channel behind Show more.
+		const focused = list.contains(document.activeElement) && document.activeElement.href;
+		const cards = rows.map(({channel, status}) => createCard(addon, channel, status));
+		list.replaceChildren(...cards);
 		setExpanded(expanded);
+		if (focused) {
+			const card = cards.find(link => link.href === focused);
+			(card?.hidden ? more : card)?.focus({preventScroll: true});
+		}
 	}
 
 	return {section, render};

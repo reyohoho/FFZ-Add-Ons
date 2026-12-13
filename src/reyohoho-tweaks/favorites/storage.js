@@ -25,26 +25,39 @@ export function readFavorites(entries) {
 // A stored [] means the user emptied the list. Never repopulate it or write to the original lists.
 export function importFavorites(provider) {
 	if (provider.has(FAVORITES_KEY)) return readFavorites(provider.get(FAVORITES_KEY));
-	let legacy;
-	try {
-		legacy = JSON.parse(localStorage.getItem('rte_settings') || localStorage.getItem('rte_rte_settings'));
-	} catch {
-		// Local storage may be unavailable even when FFZ has its own provider.
+	let legacy = [];
+	for (const key of ['rte_settings', 'rte_rte_settings']) {
+		try {
+			const list = JSON.parse(localStorage.getItem(key))?.favoriteChannels;
+			if (Array.isArray(list)) {
+				legacy = list;
+				break;
+			}
+		} catch {
+			// A corrupt record must not prevent importing the other copy.
+		}
 	}
 	const pins = provider.get('addon.trubbel.pinned.channels');
 	const channels = readFavorites([
-		...(Array.isArray(legacy?.favoriteChannels) ? legacy.favoriteChannels : []),
+		...legacy,
 		...(Array.isArray(pins) ? pins.map(login => ({login})) : [])
 	]);
-	if (channels.length) provider.set(FAVORITES_KEY, channels);
+	if (channels.length) {
+		try {
+			provider.set(FAVORITES_KEY, channels);
+		} catch (error) {
+			// Leave the originals intact. The first successful edit can still save the full list.
+			console.warn('RTE: could not save imported favorites', error);
+		}
+	}
 	return channels;
 }
 
-export function changeFavorite(provider, entry, add) {
+export function changeFavorite(provider, entry, add, imported = []) {
 	const channel = normalizeChannel(entry);
 	if (!channel) return false;
 	const key = favoriteKey(channel);
-	const saved = provider.get(FAVORITES_KEY);
+	const saved = provider.get(FAVORITES_KEY) ?? imported;
 	const list = Array.isArray(saved) ? saved : [];
 	const without = list.filter(item => {
 		const valid = item && normalizeChannel(item);

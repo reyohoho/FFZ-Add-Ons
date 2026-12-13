@@ -25,7 +25,7 @@
 			</a>
 			<button class="tw-button tw-button--text" type="button"
 				:aria-label="t('addon.reyohoho-tweaks.favorites.remove', 'Remove from Favorites') + ' · ' + platforms[channel.platform].label + ' · ' + channel.login"
-				@click="item.change(channel, false)">
+				@click="save(channel, false)">
 				<span class="tw-button__text ffz-i-trash">{{ t('addon.reyohoho-tweaks.favorites.delete', 'Remove') }}</span>
 			</button>
 		</div>
@@ -61,13 +61,18 @@ export default {
 		urlOf: favoriteUrl,
 		keyOf: favoriteKey,
 		add() {
-			const channel = this.parsed;
-			if (!channel)
+			if (!this.parsed)
 				this.error = this.t('addon.reyohoho-tweaks.favorites.invalid', 'Enter a valid channel login or link.');
-			else if (!this.item.change(channel, true))
+			else this.save(this.parsed, true);
+		},
+		save(channel, add) {
+			const changed = this.item.change(channel, add);
+			if (changed === null)
+				this.error = this.t('addon.reyohoho-tweaks.favorites.save-error', 'Could not save Favorites. Please try again.');
+			else if (add && !changed)
 				this.error = this.t('addon.reyohoho-tweaks.favorites.duplicate', 'This channel is already in Favorites.');
 			else {
-				this.input = '';
+				if (add) this.input = '';
 				this.error = '';
 			}
 		}

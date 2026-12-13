@@ -25,7 +25,7 @@ export default class Favorites {
 			title: 'Manage favorite channels',
 			sort: 100,
 			component: () => Promise.resolve(Editor),
-			change: (channel, add) => changeFavorite(addon.settings.provider, channel, add),
+			change: this.change,
 			subscribe: render => {
 				this.editors.add(render);
 				render(this.rows());
@@ -47,6 +47,16 @@ export default class Favorites {
 		provider.off('changed', this.listChanged);
 		provider.off('set', this.listChanged);
 	}
+
+	change = (channel, add) => {
+		try {
+			return changeFavorite(this.addon.settings.provider, channel, add, this.channels);
+		} catch (error) {
+			// FFZ already shows a storage warning when the local quota is exceeded.
+			this.addon.log.warn('Could not save favorites', error);
+			return null;
+		}
+	};
 
 	listChanged = key => {
 		if (key !== FAVORITES_KEY) return;
@@ -82,7 +92,6 @@ export default class Favorites {
 			this.statuses.clear();
 			this.sidebar.section.remove();
 			this.button?.remove();
-			this.addon.sidebarPreview.hideDetachedTooltip();
 			this.render();
 		}
 	}
@@ -139,7 +148,6 @@ export default class Favorites {
 			this.sidebar.render(this.rows());
 			this.placeSection();
 		} else this.sidebar.section.remove();
-		this.addon.sidebarPreview.hideDetachedTooltip();
 	};
 
 	currentChannel() {
@@ -186,7 +194,7 @@ export default class Favorites {
 		event.preventDefault();
 		event.stopPropagation();
 		const channel = this.currentChannel();
-		if (channel?.platform === 'twitch')
-			changeFavorite(this.addon.settings.provider, channel, !this.inList(channel));
+		if (channel?.platform === 'twitch' && this.change(channel, !this.inList(channel)) === null)
+			event.currentTarget.title = this.addon.t('favorites.save-error', 'Could not save Favorites. Please try again.');
 	};
 }

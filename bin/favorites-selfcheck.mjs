@@ -82,3 +82,25 @@ test('A stale result expires without waiting for the next poll', async t => {
 	assert.equal(statuses.get(channel).stream, undefined);
 	assert.equal(statuses.get(channel).stale, false);
 });
+
+test('Import survives a corrupt primary record and a failed first write', t => {
+	const provider = new Map([['addon.trubbel.pinned.channels', ['pin']]]);
+	const local = {getItem: key => key === 'rte_settings' ? '{' : '{"favoriteChannels":[{"login":"old"}]}'};
+	Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: local});
+	t.after(() => { delete globalThis.localStorage; });
+	t.mock.method(console, 'warn', () => {});
+	const write = t.mock.method(provider, 'set', () => { throw new Error('quota exceeded'); });
+	const imported = importFavorites(provider);
+	assert.deepEqual(imported.map(favoriteKey), ['twitch:old', 'twitch:pin']);
+	assert.equal(provider.has(FAVORITES_KEY), false);
+	write.mock.restore();
+	assert.ok(changeFavorite(provider, parseFavorite('kick.com/new'), true, imported));
+	assert.deepEqual(importFavorites(provider).map(favoriteKey), ['twitch:old', 'twitch:pin', 'kick:new']);
+});
+
+test('Reject overlong logins before they can invalidate a whole batch', () => {
+	for (const [platform, max] of Object.entries({twitch: 25, kick: 25, vkvideo: 64, goodgame: 64, wtv: 64})) {
+		for (const length of [max - 1, max]) assert.ok(parseFavorite('a'.repeat(length), platform));
+		assert.equal(parseFavorite('a'.repeat(max + 1), platform), null);
+	}
+});
