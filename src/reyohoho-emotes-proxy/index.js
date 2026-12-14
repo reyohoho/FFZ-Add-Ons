@@ -1,4 +1,5 @@
 import LasqamonBadges from './lasqamon';
+import * as winter from './winter';
 
 const STAREGE_DOMAINS = [
 	'https://ext.rte.net.ru:8443'
@@ -55,6 +56,7 @@ class EmotesProxy extends Addon {
 		// Keying by kind keeps the staff and main definitions distinct even if
 		// they ever happen to share an image URL (different titles/slots).
 		this._badgeUrlToId = new Map();
+		this._defaultBadgeUrls = new Map();
 		// userId -> Set<badgeId>. A user can carry multiple ReYohoho badges
 		// at once (e.g. supporter + staff), so we track them as a set.
 		this._userBadgeIds = new Map();
@@ -205,12 +207,22 @@ class EmotesProxy extends Addon {
 		});
 
 		this._registerCurrentUser();
+		this._stopWinter = winter.subscribe(() => {
+			// Keep FFZ badge IDs and assignments stable. Only replace the image.
+			this.emit(':winter-badge');
+			if (!this._defaultBadgeUrls.size) return;
+			for (const [id, {kind, url}] of this._defaultBadgeUrls)
+				this._loadBadgeImage(id, kind, winter.getOption()?.url || url);
+			this.badges.buildBadgeCSS();
+			this.emit('chat:update-lines');
+		});
 		this._startBadgeRefresh();
 		this._lasqamons.enable();
 		this._preloadPaints();
 	}
 
 	onDisable() {
+		this._stopWinter?.();
 		this._removeFetchInterceptor();
 		this.chat.removeTokenizer('reyohoho-paint');
 		this._lasqamons.disable();
@@ -384,6 +396,15 @@ class EmotesProxy extends Addon {
 	//  Badges
 	// ================================================================
 
+	getWinterBadges() {
+		const selected = winter.getOption();
+		return this.enabled && selected ? {id: selected.id, options: winter.options} : null;
+	}
+
+	chooseWinterBadge(id) {
+		winter.choose(id);
+	}
+
 	_startBadgeRefresh() {
 		this._stopBadgeRefresh();
 
@@ -491,6 +512,7 @@ class EmotesProxy extends Addon {
 			this.badges.removeBadge(badgeId, false);
 
 		this._badgeUrlToId.clear();
+		this._defaultBadgeUrls.clear();
 		this._userBadgeIds.clear();
 	}
 
@@ -503,17 +525,24 @@ class EmotesProxy extends Addon {
 		const id = `addon.reyohoho-emotes-proxy.badge-${++this._badgeIdCounter}`;
 		this._badgeUrlToId.set(cacheKey, id);
 
+		if (kind.key === 'main' && winter.isDefaultBadge(url)) {
+			this._defaultBadgeUrls.set(id, {kind, url});
+			url = winter.getOption()?.url || url;
+		}
+		this._loadBadgeImage(id, kind, url);
+		return id;
+	}
+
+	_loadBadgeImage(id, {title, slot}, url) {
 		this.badges.loadBadgeData(id, {
 			id,
-			title: kind.title,
-			slot: kind.slot,
+			title,
+			slot,
 			image: url,
 			urls: {1: url, 2: url, 4: url},
 			click_url: 'https://t.me/ReYohoho',
 			no_invert: true
 		}, false);
-
-		return id;
 	}
 
 	_toggleBadges() {
